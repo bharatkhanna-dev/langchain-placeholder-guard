@@ -78,7 +78,9 @@ Combine with `HumanInTheLoopMiddleware` on `send_email` so reviewers see drafts 
 
 ## How it works
 
-- Scans the final text of responses without tool calls and, optionally, the string arguments of tool calls (recursively; locations look like `tool:send_email:recipients[0].name`) before the tool runs.
+- Scans the text of every response (including text returned alongside tool calls) and, optionally, the string arguments of tool calls (recursively; locations look like `tool:send_email:recipients[0].name`) before the tool runs. `flag_bound_tool_names` applies to responses without tool calls only.
+- **Fail closed:** with `strategy="retry"` and the default `on_exhausted="return"`, if retries run out while a tool call's arguments still contain a placeholder, `PlaceholderLeakError` is raised instead of letting the tool run. Use `on_exhausted="error"` or a fallback string to choose explicitly. Placeholders found only in text are still returned unchanged.
+- Retry nudges carry `additional_kwargs["retry_reminder"] = True` so other middleware can tell they are not real user messages.
 - Strategies:
   - `retry` (default): re-calls with `original messages + [nudge]`. The nudge quotes each finding with surrounding context.
   - `block`: raises `PlaceholderLeakError(findings)`.
@@ -104,8 +106,8 @@ find_placeholders("Dear [Client Name], total {{ amount }}")
 |---|---|---|
 | `strategy` | `"retry"` | `"retry"`, `"block"` or `"flag"`. |
 | `max_retries` | `2` | Only for `retry`. |
-| `check_final_text` | `True` | Scan final response text. |
-| `check_tool_args` | `False` | `True` for all tools, or a list of tool names. |
+| `check_final_text` | `True` | Scan response text, including text returned alongside tool calls. |
+| `check_tool_args` | `False` | `True` for all tools, or a list of tool names. Recommended for any tool that sends content outside the agent (email, messages). |
 | `patterns` | defaults | Named regexes replacing the defaults. |
 | `extra_patterns` | `None` | Named regexes merged in. |
 | `forbidden_terms` | `()` | Strings (case-insensitive, word-bounded) or compiled regexes. |
@@ -121,7 +123,7 @@ find_placeholders("Dear [Client Name], total {{ amount }}")
 Middleware order is outermost first.
 
 - Place **inside** middleware that trims message history, so the nudge is not trimmed away.
-- Put a `ModelCallLimitMiddleware` outermost; retries across several guards multiply model calls.
+- `ModelCallLimitMiddleware` is **not** a hard ceiling for retries: it counts agent-loop iterations (`before_model`), not calls made inside `wrap_model_call`. Each loop iteration can make up to `max_retries + 1` model calls, and retries across several guards multiply (e.g. 3 x 3 = 9 with defaults). Lower `max_retries` to bound cost.
 
 ## Limitations
 

@@ -33,6 +33,10 @@ DEFAULT_PLACEHOLDER_NUDGE = (
 )
 
 
+RETRY_REMINDER_KEY = "retry_reminder"
+"""``additional_kwargs`` flag set on nudge messages so other middleware can ignore them."""
+
+
 class PlaceholderLeakError(RuntimeError):
     """Raised for ``strategy="block"`` or when retries are exhausted with ``"error"``."""
 
@@ -128,17 +132,16 @@ class PlaceholderGuardMiddleware(AgentMiddleware):
         if last is None:
             return []
         findings: list[Finding] = []
-        if last.tool_calls:
-            if self.check_tool_args:
-                for call in last.tool_calls:
-                    name = call["name"]
-                    if not self._tool_in_scope(name):
-                        continue
-                    for path, value in iter_strings(call.get("args") or {}):
-                        findings += self._find(value, f"tool:{name}:{path}")
-        elif self.check_final_text:
+        if self.check_tool_args:
+            for call in last.tool_calls:
+                name = call["name"]
+                if not self._tool_in_scope(name):
+                    continue
+                for path, value in iter_strings(call.get("args") or {}):
+                    findings += self._find(value, f"tool:{name}:{path}")
+        if self.check_final_text:
             extra: list[str] = []
-            if self.flag_bound_tool_names:
+            if self.flag_bound_tool_names and not last.tool_calls:
                 extra = [n for n in map(tool_name, request.tools or []) if n]
             findings += self._find(last.text, "text", extra)
         return dedupe(findings)
@@ -152,9 +155,19 @@ class PlaceholderGuardMiddleware(AgentMiddleware):
 
     def _retry_request(self, request: ModelRequest, findings: list[Finding]) -> ModelRequest:
         text = self.nudge.replace("{findings}", format_findings(findings))
-        return request.override(messages=[*request.messages, HumanMessage(content=text)])
+        nudge = HumanMessage(content=text, additional_kwargs={RETRY_REMINDER_KEY: True})
+        return request.override(messages=[*request.messages, nudge])
 
     def _exhausted(self, response: Any, findings: list[Finding]) -> Any:
+        last = last_ai(response)
+        if (
+            self.on_exhausted == "return"
+            and last is not None
+            and last.tool_calls
+            and any(f.location.startswith("tool:") for f in findings)
+        ):
+            # Fail closed: never let a tool call with placeholder arguments execute.
+            raise PlaceholderLeakError(findings)
         if self.on_exhausted == "return":
             return response
         if self.on_exhausted == "error":

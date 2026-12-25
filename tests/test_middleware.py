@@ -154,7 +154,7 @@ def test_tool_arg_retry_does_not_replay_tool_call_message():
 
 
 def test_tool_calls_not_scanned_when_check_tool_args_false():
-    mw = PlaceholderGuardMiddleware(check_tool_args=False)
+    mw = PlaceholderGuardMiddleware(check_tool_args=False, check_final_text=False)
     msg = AIMessage(
         content="[Client Name]",
         tool_calls=[{"name": "send_email", "args": {"body": "{{x}}"}, "id": "1"}],
@@ -162,6 +162,39 @@ def test_tool_calls_not_scanned_when_check_tool_args_false():
     handler, calls = scripted_handler(msg)
     mw.wrap_model_call(make_request(H), handler)
     assert len(calls) == 1
+
+
+def test_text_alongside_tool_call_is_scanned():
+    mw = PlaceholderGuardMiddleware()
+    msg = AIMessage(
+        content="Dear [Client Name]",
+        tool_calls=[{"name": "send_email", "args": {"body": "ok"}, "id": "1"}],
+    )
+    good = AIMessage(
+        content="Dear Ann",
+        tool_calls=[{"name": "send_email", "args": {"body": "ok"}, "id": "2"}],
+    )
+    handler, calls = scripted_handler(msg, good)
+    mw.wrap_model_call(make_request(H), handler)
+    assert len(calls) == 2
+
+
+def test_exhausted_tool_call_with_placeholder_args_fails_closed():
+    mw = PlaceholderGuardMiddleware(check_tool_args=True, max_retries=1)
+    bad = AIMessage(
+        content="", tool_calls=[{"name": "send_email", "args": {"body": "Hi [NAME]"}, "id": "1"}]
+    )
+    handler, calls = scripted_handler(bad, bad)
+    with pytest.raises(PlaceholderLeakError):
+        mw.wrap_model_call(make_request(H), handler)
+    assert len(calls) == 2
+
+
+def test_retry_nudge_is_marked():
+    mw = PlaceholderGuardMiddleware()
+    handler, calls = scripted_handler(AIMessage(content="[NAME]"), AIMessage(content="ok"))
+    mw.wrap_model_call(make_request(H), handler)
+    assert calls[1].messages[-1].additional_kwargs["retry_reminder"] is True
 
 
 def test_check_final_text_false():
