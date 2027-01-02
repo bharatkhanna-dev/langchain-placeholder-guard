@@ -74,6 +74,16 @@ PlaceholderGuardMiddleware(
 )
 ```
 
+Scope an ignore to one surface when a label is safe in one place but not the other:
+
+```python
+# "[Client Name]" is fine in response text but must still be flagged in tool arguments.
+PlaceholderGuardMiddleware(
+    ignore_text=["[Client Name]"],
+    ignore_tool_args=["[Internal ID]"],
+)
+```
+
 Combine with `HumanInTheLoopMiddleware` on `send_email` so reviewers see drafts whose placeholders are already corrected.
 
 ## How it works
