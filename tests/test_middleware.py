@@ -310,3 +310,36 @@ async def test_async_parity():
     handler, _ = scripted_async_handler(AIMessage(content="[NAME]"))
     with pytest.raises(PlaceholderLeakError):
         await block.awrap_model_call(make_request(H), handler)
+
+
+@tool
+def send_letter(body: str) -> str:
+    """Send a letter."""
+    return body
+
+
+def _letter_call(body):
+    return AIMessage(content="", tool_calls=[{"name": "send_letter", "args": {"body": body}, "id": "1"}])
+
+
+def test_ignore_text_does_not_apply_to_tool_args():
+    mw = PlaceholderGuardMiddleware(check_tool_args=True, ignore_text=["[Client Name]"])
+    assert not mw._scan(_resp("Dear [Client Name]"), make_request(H))
+    found = mw._scan(_resp_msg(_letter_call("Dear [Client Name]")), make_request(H))
+    assert [f.location for f in found] == ["tool:send_letter:body"]
+
+
+def test_ignore_tool_args_does_not_apply_to_text():
+    mw = PlaceholderGuardMiddleware(check_tool_args=True, ignore_tool_args=["[Client Name]"])
+    assert mw._scan(_resp("Dear [Client Name]"), make_request(H))
+    assert not mw._scan(_resp_msg(_letter_call("Dear [Client Name]")), make_request(H))
+
+
+def test_custom_detector_hit_in_tool_args_fails_closed():
+    def det(text):
+        return [Finding("custom", "SECRET", "text", text)] if "SECRET" in text else []
+
+    mw = PlaceholderGuardMiddleware(check_tool_args=True, detectors=[det], max_retries=0)
+    handler, _ = scripted_handler(_letter_call("SECRET"))
+    with pytest.raises(PlaceholderLeakError):
+        mw.wrap_model_call(make_request(H), handler)

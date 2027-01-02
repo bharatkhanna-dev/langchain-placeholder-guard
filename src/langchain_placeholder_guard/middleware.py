@@ -60,6 +60,8 @@ class PlaceholderGuardMiddleware(AgentMiddleware):
         forbidden_terms: Sequence[Term] = (),
         flag_bound_tool_names: bool = False,
         ignore: Sequence[str] = (),
+        ignore_text: Sequence[str] = (),
+        ignore_tool_args: Sequence[str] = (),
         ignore_code_blocks: bool = True,
         detectors: Sequence[Detector] = (),
         nudge: str = DEFAULT_PLACEHOLDER_NUDGE,
@@ -80,6 +82,8 @@ class PlaceholderGuardMiddleware(AgentMiddleware):
             forbidden_terms: Case-insensitive word-bounded strings or compiled regexes.
             flag_bound_tool_names: Treat bound tool names as forbidden in final text.
             ignore: Exact matches that are never reported.
+            ignore_text: Extra exact matches allowed in response text only.
+            ignore_tool_args: Extra exact matches allowed in tool arguments only.
             ignore_code_blocks: Skip fenced and inline code.
             detectors: Custom callables returning ``Finding`` lists.
             nudge: Text containing ``{findings}``, replaced by a bullet list of findings.
@@ -102,6 +106,8 @@ class PlaceholderGuardMiddleware(AgentMiddleware):
         self.forbidden_terms = tuple(forbidden_terms)
         self.flag_bound_tool_names = flag_bound_tool_names
         self.ignore = tuple(ignore)
+        self.ignore_text = tuple(ignore_text)
+        self.ignore_tool_args = tuple(ignore_tool_args)
         self.ignore_code_blocks = ignore_code_blocks
         self.detectors = tuple(detectors)
         self.nudge = nudge
@@ -110,11 +116,12 @@ class PlaceholderGuardMiddleware(AgentMiddleware):
     def _find(
         self, text: str, location: str, extra_terms: Sequence[Term] = ()
     ) -> list[Finding]:
+        scoped = self.ignore_tool_args if location.startswith("tool:") else self.ignore_text
         return find_placeholders(
             text,
             patterns=self.patterns,
             forbidden_terms=(*self.forbidden_terms, *extra_terms),
-            ignore=self.ignore,
+            ignore=(*self.ignore, *scoped),
             ignore_code_blocks=self.ignore_code_blocks,
             detectors=self.detectors,
             location=location,

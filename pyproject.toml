@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "langchain-placeholder-guard"
-version = "0.1.1"
+version = "0.1.2"
 description = "Model-agnostic LangChain agent middleware that detects unfilled template placeholders and forbidden internal terms in output and tool arguments."
 readme = "README.md"
 requires-python = ">=3.10"

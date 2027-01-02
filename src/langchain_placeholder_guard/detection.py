@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from typing import Any
 
@@ -129,7 +129,8 @@ def find_placeholders(
     for detector in detectors:
         for f in detector(text):
             if f.match not in ignored:
-                findings.append(f)
+                # Detectors only see the text, so the caller's location is authoritative.
+                findings.append(replace(f, location=location))
     return findings
 
 

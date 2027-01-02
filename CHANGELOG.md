@@ -5,6 +5,21 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+## [0.1.2] - 2027-01-02
+
+### Added
+
+- `ignore_text` and `ignore_tool_args`: allow a match in response text or in tool
+  arguments only.
+
+### Fixed
+
+- Custom detector findings now carry the location being scanned. Previously a
+  detector hit in tool arguments could bypass the fail-closed check, so the tool
+  call ran after retries were exhausted.
+
 ## [0.1.1] - 2026-12-25
 
 ### Changed

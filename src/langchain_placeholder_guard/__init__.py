@@ -22,4 +22,4 @@ __all__ = [
     "find_placeholders",
 ]
 
-__version__ = "0.1.1"
+__version__ = "0.1.2"

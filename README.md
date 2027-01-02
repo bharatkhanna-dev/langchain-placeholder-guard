@@ -113,6 +113,8 @@ find_placeholders("Dear [Client Name], total {{ amount }}")
 | `forbidden_terms` | `()` | Strings (case-insensitive, word-bounded) or compiled regexes. |
 | `flag_bound_tool_names` | `False` | Treat bound tool names as forbidden in final text only. |
 | `ignore` | `()` | Exact matches never reported (for example `"[Note]"`). |
+| `ignore_text` | `()` | Added to `ignore` for response text only. |
+| `ignore_tool_args` | `()` | Added to `ignore` for tool arguments only. |
 | `ignore_code_blocks` | `True` | Skip fenced and inline code. |
 | `detectors` | `()` | Custom `(str) -> list[Finding]` callables. |
 | `nudge` | see `DEFAULT_PLACEHOLDER_NUDGE` | Text containing `{findings}`. |
